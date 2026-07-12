@@ -3,14 +3,15 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 )
 
 func main() {
+
 	var name string
-	var finalPath string
 	filePath := "."
 	flag.StringVar(&name, "name", "", "file name is required")
 	flag.Parse()
@@ -21,13 +22,27 @@ func main() {
 		filePath = args[0]
 	}
 
+	// finding the file
+	err := findFile(os.Stdout, os.Stderr, filePath, name)
+
+	if err != nil {
+
+		fmt.Println(err)
+	}
+
+}
+
+func findFile(out io.Writer, errOut io.Writer, filePath string, name string) error {
+
 	// calculating and checking the path
 	hasDotSlash := filePath == "." || (len(filePath) >= 2 && filePath[:2] == "./")
 
-	filepath.WalkDir(filePath, func(path string, d fs.DirEntry, err error) error {
+	fileErr := filepath.WalkDir(filePath, func(path string, d fs.DirEntry, err error) error {
+		var finalPath string
 
+		// handling error while opening files/folders
 		if err != nil {
-			fmt.Fprint(os.Stderr, "error:", err)
+			fmt.Fprintln(errOut, "error:", err)
 			return nil
 		}
 
@@ -41,17 +56,18 @@ func main() {
 		// if name flag is not provided then print all file of
 		// current directory
 		if name == "" {
-			fmt.Println(finalPath)
-		} else {
+			fmt.Fprintln(out, finalPath)
 
+		} else {
 			// matching
-			isMatch, err := filepath.Match(name, d.Name())
-			if err != nil {
-				fmt.Fprint(os.Stderr, "error:", err)
+			isMatch, matchErr := filepath.Match(name, d.Name())
+			if matchErr != nil {
+				return fmt.Errorf("invalid name pattern: %w", matchErr)
+
 			}
 
 			if isMatch {
-				fmt.Println(finalPath)
+				fmt.Fprintln(out, finalPath)
 				return nil
 			}
 		}
@@ -59,4 +75,5 @@ func main() {
 		return nil
 	})
 
+	return fileErr
 }
